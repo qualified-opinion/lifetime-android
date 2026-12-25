@@ -23,32 +23,24 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AddPhotoAlternate
 import androidx.compose.material.icons.outlined.CalendarMonth
-import androidx.compose.material.icons.outlined.FileDownload
-import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material.icons.outlined.PhotoLibrary
-import androidx.compose.material.icons.outlined.Restore
-import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.WbSunny
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -76,6 +68,9 @@ import app.lifetime.LifetimeApp
 import app.lifetime.ui.components.Formatting
 import app.lifetime.ui.lock.DeviceUnlock
 import app.lifetime.ui.lock.findFragmentActivity
+import app.lifetime.ui.settings.BackupReminder
+import app.lifetime.ui.settings.BackupReminderCard
+import app.lifetime.ui.settings.SettingsScreen
 import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.LocalDate
@@ -91,11 +86,17 @@ fun TimelineScreen(
 ) {
     val context = LocalContext.current
     val app = context.applicationContext as LifetimeApp
-    val vm: TimelineViewModel = viewModel { TimelineViewModel(app.container.repository) }
+    val vm: TimelineViewModel = viewModel {
+        TimelineViewModel(app.container.repository, app.container.preferences::setLastBackupAt)
+    }
     val state by vm.state.collectAsStateWithLifecycle()
     val busy by vm.busy.collectAsStateWithLifecycle()
     val privacyScreen by app.container.preferences.privacyScreen.collectAsStateWithLifecycle()
     val appLockOn by app.container.preferences.appLock.collectAsStateWithLifecycle()
+
+    val lastBackupAt by app.container.preferences.lastBackupAt.collectAsStateWithLifecycle()
+    val snoozedUntil by app.container.preferences.backupReminderSnoozedUntil.collectAsStateWithLifecycle()
+    val added by vm.added.collectAsStateWithLifecycle()
 
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(Unit) { vm.messages.collect { snackbar.showSnackbar(it) } }
@@ -103,7 +104,7 @@ fun TimelineScreen(
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     var showDatePicker by rememberSaveable { mutableStateOf(false) }
-    var menuOpen by remember { mutableStateOf(false) }
+    var showSettings by rememberSaveable { mutableStateOf(false) }
 
     // The Files picker grants access to original documents. Photo-picker copies can
     // redact GPS even when ACCESS_MEDIA_LOCATION has already been granted.
@@ -155,6 +156,31 @@ fun TimelineScreen(
     val exportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/zip"),
     ) { uri -> if (uri != null) vm.export(uri) }
+    val backUp = { exportLauncher.launch("lifetime-export-${LocalDate.now()}.zip") }
+
+    // Shown over the timeline, so a backup or restore started there keeps its progress and message.
+    if (showSettings) {
+        SettingsScreen(
+            momentCount = state.totalMoments,
+            lastBackupAt = lastBackupAt,
+            busyLabel = busy?.label,
+            busyProgress = busy?.progress,
+            snackbar = snackbar,
+            blockScreenshots = privacyScreen,
+            appLock = appLockOn,
+            onBack = { showSettings = false },
+            onBackUp = backUp,
+            onRestore = {
+                restoreLauncher.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream"))
+            },
+            onBlockScreenshots = app.container.preferences::setPrivacyScreen,
+            onToggleAppLock = toggleAppLock,
+        )
+        return
+    }
+    val backupDue = remember(added, lastBackupAt, snoozedUntil) {
+        BackupReminder.isDue(System.currentTimeMillis(), lastBackupAt, snoozedUntil, added?.first, added?.newest)
+    }
 
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     val expandedFab by remember { derivedStateOf { listState.firstVisibleItemIndex < 2 } }
@@ -188,71 +214,41 @@ fun TimelineScreen(
                 },
                 actions = {
                     if (state.totalMoments > 0) {
+                        IconButton(onClick = launchImport, enabled = idle) {
+                            Icon(Icons.Outlined.AddPhotoAlternate, contentDescription = "Import photos and videos")
+                        }
                         IconButton(onClick = { showDatePicker = true }) {
                             Icon(Icons.Outlined.CalendarMonth, contentDescription = "Jump to date")
                         }
                     }
-                    IconButton(onClick = { menuOpen = true }) {
-                        Icon(Icons.Outlined.MoreVert, contentDescription = "More")
-                    }
-                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                        DropdownMenuItem(
-                            text = { Text("Import photos and videos") },
-                            leadingIcon = { Icon(Icons.Outlined.PhotoLibrary, null) },
-                            enabled = idle,
-                            onClick = { menuOpen = false; launchImport() },
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Export everything (.zip)") },
-                            leadingIcon = { Icon(Icons.Outlined.FileDownload, null) },
-                            enabled = idle && state.totalMoments > 0,
-                            onClick = {
-                                menuOpen = false
-                                exportLauncher.launch("lifetime-export-${LocalDate.now()}.zip")
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Restore from export (.zip)") },
-                            leadingIcon = { Icon(Icons.Outlined.Restore, null) },
-                            enabled = idle,
-                            onClick = {
-                                menuOpen = false
-                                restoreLauncher.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream"))
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Block screenshots") },
-                            leadingIcon = { Icon(Icons.Outlined.VisibilityOff, null) },
-                            trailingIcon = { Switch(checked = privacyScreen, onCheckedChange = null) },
-                            onClick = { app.container.preferences.setPrivacyScreen(!privacyScreen) },
-                        )
-                        DropdownMenuItem(
-                            text = { Text("App lock") },
-                            leadingIcon = { Icon(Icons.Outlined.Lock, null) },
-                            trailingIcon = { Switch(checked = appLockOn, onCheckedChange = null) },
-                            onClick = { menuOpen = false; toggleAppLock() },
-                        )
+                    IconButton(onClick = { showSettings = true }) {
+                        Icon(Icons.Outlined.Settings, contentDescription = "Settings")
                     }
                 },
             )
         },
         floatingActionButton = {
             if (state.totalMoments > 0) {
-                Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    SmallFloatingActionButton(onClick = launchImport) {
-                        Icon(Icons.Outlined.PhotoLibrary, contentDescription = "Import photos and videos")
-                    }
-                    ExtendedFloatingActionButton(
-                        onClick = onOpenCamera,
-                        expanded = expandedFab,
-                        icon = { Icon(Icons.Outlined.PhotoCamera, null) },
-                        text = { Text("Capture") },
-                    )
-                }
+                ExtendedFloatingActionButton(
+                    onClick = onOpenCamera,
+                    expanded = expandedFab,
+                    icon = { Icon(Icons.Outlined.PhotoCamera, contentDescription = "Capture") },
+                    text = { Text("Capture") },
+                )
             }
         },
     ) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding)) {
+        Column(Modifier.fillMaxSize().padding(padding)) {
+            BusyBar(busy?.label, busy?.progress)
+            AnimatedVisibility(visible = backupDue && busy == null) {
+                BackupReminderCard(
+                    lastBackupAt = lastBackupAt,
+                    onBackUp = backUp,
+                    onLater = {
+                        app.container.preferences.snoozeBackupReminder(System.currentTimeMillis() + BackupReminder.SNOOZE)
+                    },
+                )
+            }
             when {
                 state.loading -> Unit
                 state.totalMoments == 0 -> EmptyTimeline(
@@ -265,23 +261,6 @@ fun TimelineScreen(
                     fileFor = vm::fileFor,
                     onOpenMoment = onOpenMoment,
                 )
-            }
-            AnimatedVisibility(visible = busy != null, modifier = Modifier.align(Alignment.TopCenter)) {
-                Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-                    Column(Modifier.fillMaxWidth()) {
-                        val progress = busy?.progress
-                        if (progress != null) {
-                            LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
-                        } else {
-                            LinearProgressIndicator(Modifier.fillMaxWidth())
-                        }
-                        Text(
-                            busy?.label.orEmpty(),
-                            style = MaterialTheme.typography.labelMedium,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                        )
-                    }
-                }
             }
         }
     }
