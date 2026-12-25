@@ -42,7 +42,7 @@ fun MomentThumbnail(
             .clickable(onClick = onClick),
     ) {
         AsyncImage(
-            model = file,
+            model = file?.let { MomentPreview(it, moment.mimeType) },
             contentDescription = if (moment.type == MediaType.VIDEO) "Video" else "Photo",
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize(),
