@@ -8,10 +8,6 @@ import java.time.LocalDate
 sealed interface TimelineRow {
     val key: String
 
-    data class Year(val year: Int) : TimelineRow {
-        override val key = "y$year"
-    }
-
     data class Month(val firstDay: LocalDate) : TimelineRow {
         override val key = "m${firstDay.year}-${firstDay.monthValue}"
     }
@@ -20,8 +16,17 @@ sealed interface TimelineRow {
         override val key = "d$date"
     }
 
-    /** A row of 1–3 thumbnails. [columns] decides the layout for that row. */
-    data class Grid(val date: LocalDate, val index: Int, val moments: List<Moment>, val columns: Int) : TimelineRow {
+    /**
+     * A row of 1–3 thumbnails. [columns] decides the layout for that row; a [lead] row shows
+     * its first moment large with the other two beside it.
+     */
+    data class Grid(
+        val date: LocalDate,
+        val index: Int,
+        val moments: List<Moment>,
+        val columns: Int,
+        val lead: Boolean = false,
+    ) : TimelineRow {
         override val key = "g$date-$index"
     }
 
@@ -37,14 +42,23 @@ data class TimelineState(
     val dayIndex: List<Pair<LocalDate, Int>> = emptyList(),
     val totalMoments: Int = 0,
     val loading: Boolean = true,
-)
+) {
+    /** The first day of the month that the row at [index] belongs to. */
+    fun monthAt(index: Int): LocalDate? = when (val row = rows.getOrNull(index)) {
+        is TimelineRow.Month -> row.firstDay
+        is TimelineRow.Day -> row.date.withDayOfMonth(1)
+        is TimelineRow.Grid -> row.date.withDayOfMonth(1)
+        is TimelineRow.Post -> row.date.withDayOfMonth(1)
+        null -> null
+    }
+}
 
 /**
- * Turns a newest-first list of moments into year / month / day sections.
+ * Turns a newest-first list of moments into month / day sections.
  *
  * Layout per day: a captioned moment is a [TimelineRow.Post]. The uncaptioned moments between
- * posts form grids: one shows large, two sit side by side, four make a 2x2, anything else flows
- * in rows of three. Varying it keeps the feed from feeling like a grid of identical tiles.
+ * posts form grids: one shows large in its own shape, two sit side by side, three are one large
+ * with two beside it, and more fill whole rows of two or three, so no row ends with a gap.
  * Everything stays in time order.
  */
 fun buildTimeline(moments: List<Moment>): TimelineState {
@@ -52,14 +66,8 @@ fun buildTimeline(moments: List<Moment>): TimelineState {
     val dayIndex = ArrayList<Pair<LocalDate, Int>>()
     val byDay = moments.groupBy { Formatting.localDate(it.capturedAt) } // keeps newest-first order
 
-    var lastYear: Int? = null
     var lastMonth: Pair<Int, Int>? = null
     for ((date, items) in byDay) {
-        if (date.year != lastYear) {
-            rows += TimelineRow.Year(date.year)
-            lastYear = date.year
-            lastMonth = null
-        }
         if (date.year to date.monthValue != lastMonth) {
             rows += TimelineRow.Month(date.withDayOfMonth(1))
             lastMonth = date.year to date.monthValue
@@ -70,7 +78,10 @@ fun buildTimeline(moments: List<Moment>): TimelineState {
         var gridIndex = 0
         val run = ArrayList<Moment>()
         fun flushGrid() {
-            gridChunks(run).forEach { (chunk, columns) -> rows += TimelineRow.Grid(date, gridIndex++, chunk, columns) }
+            gridChunks(run).forEachIndexed { i, chunk ->
+                val lead = i == 0 && chunk.size == 3 && run.size % 3 == 0
+                rows += TimelineRow.Grid(date, gridIndex++, chunk, columns = chunk.size, lead = lead)
+            }
             run.clear()
         }
         for (moment in items) {
@@ -86,10 +97,12 @@ fun buildTimeline(moments: List<Moment>): TimelineState {
     return TimelineState(rows = rows, dayIndex = dayIndex, totalMoments = moments.size, loading = false)
 }
 
-private fun gridChunks(items: List<Moment>): List<Pair<List<Moment>, Int>> = when (items.size) {
-    0 -> emptyList()
-    1 -> listOf(items.toList() to 1)
-    2 -> listOf(items.toList() to 2)
-    4 -> items.chunked(2).map { it to 2 }
-    else -> items.chunked(3).map { it to 3 }
+/** Rows of three, starting with one or two rows of two when the count doesn't divide evenly. */
+private fun gridChunks(items: List<Moment>): List<List<Moment>> {
+    val inPairs = when (items.size % 3) {
+        1 -> 4
+        2 -> 2
+        else -> 0
+    }
+    return items.take(inPairs).chunked(2) + items.drop(inPairs).chunked(3)
 }

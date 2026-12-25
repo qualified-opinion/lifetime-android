@@ -5,6 +5,7 @@ import app.lifetime.data.Moment
 import app.lifetime.data.MomentSource
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import java.time.Instant
@@ -37,7 +38,7 @@ class TimelineModelTest {
     )
 
     @Test
-    fun groupsByYearMonthAndDayNewestFirst() {
+    fun groupsByMonthAndDayNewestFirst() {
         val moments = listOf(
             moment("2026-10-16T10:00:00Z"),
             moment("2026-10-16T09:00:00Z"),
@@ -48,7 +49,7 @@ class TimelineModelTest {
 
         val kinds = rows.map { it::class.simpleName }
         assertEquals(
-            listOf("Year", "Month", "Day", "Grid", "Day", "Grid", "Year", "Month", "Day", "Grid"),
+            listOf("Month", "Day", "Grid", "Day", "Grid", "Month", "Day", "Grid"),
             kinds,
         )
         val days = rows.filterIsInstance<TimelineRow.Day>()
@@ -73,8 +74,10 @@ class TimelineModelTest {
         assertEquals(listOf(2), columnsFor(2))
         assertEquals(listOf(3), columnsFor(3))
         assertEquals(listOf(2, 2), columnsFor(4))
-        assertEquals(listOf(3, 3), columnsFor(5))
-        assertEquals(listOf(3, 3, 3), columnsFor(7))
+        assertEquals(listOf(2, 3), columnsFor(5))
+        assertEquals(listOf(3, 3), columnsFor(6))
+        assertEquals(listOf(2, 2, 3), columnsFor(7))
+        assertEquals(listOf(2, 3, 3), columnsFor(8))
     }
 
     @Test
@@ -95,7 +98,7 @@ class TimelineModelTest {
             moment("2026-10-16T14:00:00Z", caption = "Lunch"),
         )
         val rows = buildTimeline(moments).rows
-        assertEquals(listOf("Year", "Month", "Day", "Grid", "Post", "Grid", "Post"), rows.map { it::class.simpleName })
+        assertEquals(listOf("Month", "Day", "Grid", "Post", "Grid", "Post"), rows.map { it::class.simpleName })
 
         val grids = rows.filterIsInstance<TimelineRow.Grid>()
         assertEquals(listOf(2, 1), grids.map { it.columns })
@@ -111,7 +114,7 @@ class TimelineModelTest {
     @Test
     fun dayWithOnlyCaptionsHasNoGrid() {
         val rows = buildTimeline(listOf(moment("2026-10-16T10:00:00Z", caption = "One"), moment("2026-10-16T09:00:00Z", caption = "Two"))).rows
-        assertEquals(listOf("Year", "Month", "Day", "Post", "Post"), rows.map { it::class.simpleName })
+        assertEquals(listOf("Month", "Day", "Post", "Post"), rows.map { it::class.simpleName })
     }
 
     @Test
@@ -127,5 +130,39 @@ class TimelineModelTest {
         state.dayIndex.forEach { (date, index) ->
             assertEquals(date, (state.rows[index] as TimelineRow.Day).date)
         }
+    }
+
+    @Test
+    fun rowsAreAlwaysFullAndKeepEveryMomentInOrder() {
+        (1..20).forEach { count ->
+            val moments = (0 until count).map { moment("2026-10-16T01:%02d:00Z".format(59 - it)) }
+            val grids = buildTimeline(moments).rows.filterIsInstance<TimelineRow.Grid>()
+            assertTrue("$count", grids.all { it.moments.size == it.columns })
+            assertEquals(moments, grids.flatMap { it.moments })
+        }
+    }
+
+    @Test
+    fun threesOpenWithOneLargePhoto() {
+        fun leads(count: Int) = buildTimeline((0 until count).map { moment("2026-10-16T%02d:00:00Z".format(it)) })
+            .rows.filterIsInstance<TimelineRow.Grid>().map { it.lead }
+        assertEquals(listOf(true), leads(3))
+        assertEquals(listOf(true, false), leads(6))
+        assertEquals(listOf(false, false), leads(5))
+        assertEquals(listOf(false), leads(1))
+    }
+
+    @Test
+    fun monthAtFollowsTheRowInView() {
+        val state = buildTimeline(listOf(moment("2026-10-16T10:00:00Z", caption = "Hi"), moment("2026-09-01T10:00:00Z")))
+        // Month, Day, Post, Month, Day, Grid
+        val october = LocalDate.of(2026, 10, 1)
+        val september = LocalDate.of(2026, 9, 1)
+        assertEquals(
+            listOf(october, october, october, september, september, september),
+            state.rows.indices.map(state::monthAt),
+        )
+        assertEquals(null, state.monthAt(99))
+        assertEquals(null, TimelineState().monthAt(0))
     }
 }

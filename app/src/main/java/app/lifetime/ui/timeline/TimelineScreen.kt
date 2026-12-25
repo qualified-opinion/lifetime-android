@@ -6,23 +6,21 @@ import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CalendarMonth
@@ -69,26 +67,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.lifetime.LifetimeApp
-import app.lifetime.data.Moment
 import app.lifetime.ui.components.Formatting
-import app.lifetime.ui.components.MomentThumbnail
 import app.lifetime.ui.lock.DeviceUnlock
 import app.lifetime.ui.lock.findFragmentActivity
 import kotlinx.coroutines.launch
-import java.io.File
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
-
-private val MonthHeaderHeight = 48.dp
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -109,7 +100,6 @@ fun TimelineScreen(
 
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
-    val headerPx = with(LocalDensity.current) { MonthHeaderHeight.toPx() }
     var showDatePicker by rememberSaveable { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
 
@@ -164,6 +154,10 @@ fun TimelineScreen(
 
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     val expandedFab by remember { derivedStateOf { listState.firstVisibleItemIndex < 2 } }
+    // Once the first heading has scrolled away, the bar says which month is in view.
+    val monthInView by remember(state) {
+        derivedStateOf { listState.firstVisibleItemIndex.takeIf { it > 0 }?.let(state::monthAt) }
+    }
 
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
@@ -171,16 +165,21 @@ fun TimelineScreen(
         topBar = {
             TopAppBar(
                 scrollBehavior = scrollBehavior,
+                // The bar stays the colour of the page, so photos are the only thing that stands out.
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background,
+                    scrolledContainerColor = MaterialTheme.colorScheme.background,
+                ),
                 title = {
-                    Column {
-                        Text("Lifetime", style = MaterialTheme.typography.titleLarge)
-                        if (state.totalMoments > 0) {
-                            Text(
-                                if (state.totalMoments == 1) "1 moment" else "${state.totalMoments} moments",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
+                    AnimatedContent(
+                        targetState = monthInView,
+                        transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(120)) },
+                        label = "month in view",
+                    ) { month ->
+                        Text(
+                            if (month == null) "Lifetime" else Formatting.monthLabel(month),
+                            style = MaterialTheme.typography.titleLarge,
+                        )
                     }
                 },
                 actions = {
@@ -297,126 +296,13 @@ fun TimelineScreen(
                     // The picker reports midnight UTC of the chosen day.
                     val date = Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate()
                     val index = vm.rowIndexFor(date) ?: return@TextButton
-                    scope.launch {
-                        listState.scrollToItem(index)
-                        // Keep the day header clear of the sticky month header.
-                        if (index > 0) listState.scrollBy(-headerPx)
-                    }
+                    scope.launch { listState.scrollToItem(index) }
                 }) { Text("Go") }
             },
             dismissButton = { TextButton(onClick = { showDatePicker = false }) { Text("Cancel") } },
         ) {
             DatePicker(state = pickerState, showModeToggle = true)
         }
-    }
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun TimelineList(
-    state: TimelineState,
-    listState: androidx.compose.foundation.lazy.LazyListState,
-    fileFor: (Moment) -> File?,
-    onOpenMoment: (Long) -> Unit,
-) {
-    val today = remember { LocalDate.now() }
-    LazyColumn(
-        state = listState,
-        contentPadding = PaddingValues(bottom = 160.dp),
-        modifier = Modifier.fillMaxSize(),
-    ) {
-        state.rows.forEach { row ->
-            when (row) {
-                is TimelineRow.Year -> item(key = row.key, contentType = "year") {
-                    Text(
-                        row.year.toString(),
-                        style = MaterialTheme.typography.displaySmall,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 28.dp, bottom = 4.dp),
-                    )
-                }
-                is TimelineRow.Month -> stickyHeader(key = row.key, contentType = "month") {
-                    Surface(color = MaterialTheme.colorScheme.background.copy(alpha = 0.94f)) {
-                        Box(
-                            Modifier.fillMaxWidth().height(MonthHeaderHeight).padding(horizontal = 20.dp),
-                            contentAlignment = Alignment.CenterStart,
-                        ) {
-                            Text(Formatting.monthLabel(row.firstDay), style = MaterialTheme.typography.titleLarge)
-                        }
-                    }
-                }
-                is TimelineRow.Day -> item(key = row.key, contentType = "day") {
-                    Row(
-                        verticalAlignment = Alignment.Bottom,
-                        modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 8.dp),
-                    ) {
-                        Text(
-                            Formatting.dayLabel(row.date, today),
-                            style = MaterialTheme.typography.titleMedium,
-                            modifier = Modifier.weight(1f),
-                        )
-                        if (row.count > 1) {
-                            Text(
-                                "${row.count}",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                }
-                is TimelineRow.Grid -> item(key = row.key, contentType = "grid${row.columns}") {
-                    GridRow(row, fileFor, onOpenMoment)
-                }
-                is TimelineRow.Post -> item(key = row.key, contentType = "post") {
-                    PostRow(row.moment, fileFor(row.moment)) { onOpenMoment(row.moment.id) }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun GridRow(row: TimelineRow.Grid, fileFor: (Moment) -> File?, onOpenMoment: (Long) -> Unit) {
-    val ratio = if (row.columns == 1) 4f / 3f else 1f
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 3.dp),
-    ) {
-        row.moments.forEach { moment ->
-            MomentThumbnail(
-                moment = moment,
-                file = fileFor(moment),
-                onClick = { onOpenMoment(moment.id) },
-                modifier = Modifier.weight(1f).aspectRatio(ratio),
-            )
-        }
-        // Keep cells the same size when the last row of a day isn't full.
-        repeat(row.columns - row.moments.size) { Spacer(Modifier.weight(1f)) }
-    }
-}
-
-/** A captioned moment: the photo or video at full width (in its own shape, within limits), its words under it. */
-@Composable
-private fun PostRow(moment: Moment, file: File?, onOpen: () -> Unit) {
-    val ratio = if (moment.width > 0 && moment.height > 0) {
-        (moment.width.toFloat() / moment.height).coerceIn(4f / 5f, 16f / 9f)
-    } else {
-        4f / 3f
-    }
-    Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp)) {
-        MomentThumbnail(
-            moment = moment,
-            file = file,
-            onClick = onOpen,
-            modifier = Modifier.fillMaxWidth().aspectRatio(ratio),
-        )
-        Text(
-            moment.caption.orEmpty(),
-            style = MaterialTheme.typography.bodyLarge,
-            maxLines = 4,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(horizontal = 6.dp, vertical = 8.dp),
-        )
     }
 }
 
