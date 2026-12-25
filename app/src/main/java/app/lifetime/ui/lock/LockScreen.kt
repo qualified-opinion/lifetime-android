@@ -1,7 +1,6 @@
 package app.lifetime.ui.lock
 
 import android.widget.Toast
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -18,16 +17,23 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.withResumed
 import app.lifetime.lock.AppLock
 
 /**
- * Covers the whole app while locked. The surface swallows touches; the caller hides the
+ * Covers the whole app while locked. The caption sheet, the details sheet and every question
+ * the app asks are windows above the activity, so the lock is a window too, opened after them:
+ * a cover drawn inside the activity would leave their words readable. The caller hides the
  * content underneath from accessibility. Asks for the unlock once on its own, then on tap.
  */
 @Composable
@@ -55,8 +61,29 @@ fun LockScreen(appLock: AppLock) {
 
     // Once per lock: a cancel shows the button instead of asking again in a loop.
     LaunchedEffect(Unit) { lifecycle.withResumed { ask() } }
-    BackHandler { activity?.moveTaskToBack(true) }
 
+    // Behind the window, so nothing shows at its edges or in the moment before it appears.
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {}
+    Dialog(
+        onDismissRequest = { activity?.moveTaskToBack(true) },
+        properties = DialogProperties(
+            dismissOnClickOutside = false,
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false,
+        ),
+    ) {
+        val window = (LocalView.current.parent as? DialogWindowProvider)?.window
+        SideEffect {
+            // At once and fully dark behind: a fade would show what is being hidden.
+            window?.setWindowAnimations(0)
+            window?.setDimAmount(1f)
+        }
+        LockedNotice(onUnlock = ask)
+    }
+}
+
+@Composable
+private fun LockedNotice(onUnlock: () -> Unit) {
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(
             Modifier.fillMaxSize().padding(32.dp),
@@ -72,7 +99,7 @@ fun LockScreen(appLock: AppLock) {
             Spacer(Modifier.height(16.dp))
             Text("Lifetime is locked", style = MaterialTheme.typography.titleLarge)
             Spacer(Modifier.height(24.dp))
-            FilledTonalButton(onClick = ask) { Text("Unlock") }
+            FilledTonalButton(onClick = onUnlock) { Text("Unlock") }
         }
     }
 }
