@@ -44,7 +44,7 @@ fun BackupReminderCard(lastBackupAt: Long, onBackUp: () -> Unit, onLater: () -> 
     ) {
         Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 14.dp, bottom = 4.dp)) {
             Text(
-                if (lastBackupAt == 0L) "Your moments have no backup yet" else "Time for a new backup",
+                if (lastBackupAt == 0L) "Time to back up your moments" else "Time for a new backup",
                 style = MaterialTheme.typography.titleSmall,
             )
             Text(

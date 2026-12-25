@@ -118,7 +118,7 @@ fun SettingsScreen(
                     }
                     Note(
                         if (lastBackupAt == 0L) {
-                            "No backup made yet. Your moments live only on this phone, and removing the app removes them."
+                            "No backup on record yet. Your moments live only on this phone, and removing the app deletes them."
                         } else {
                             "Last backup: ${Formatting.fullDateTime(lastBackupAt)}"
                         },

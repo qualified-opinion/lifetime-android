@@ -229,7 +229,7 @@ fun TimelineScreen(
                 ExtendedFloatingActionButton(
                     onClick = onOpenCamera,
                     expanded = expandedFab,
-                    icon = { Icon(Icons.Outlined.PhotoCamera, null) },
+                    icon = { Icon(Icons.Outlined.PhotoCamera, contentDescription = "Capture") },
                     text = { Text("Capture") },
                 )
             }
