@@ -27,7 +27,10 @@ import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.IntSize
+import app.lifetime.ui.components.MomentPreviewKeyer
 import coil3.compose.AsyncImage
+import coil3.compose.LocalPlatformContext
+import coil3.request.ImageRequest
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -82,6 +85,15 @@ fun ZoomableImage(
         }
     }
 
+    // The preview the timeline just showed stands in until the full photo is ready.
+    val context = LocalPlatformContext.current
+    val request = remember(file) {
+        ImageRequest.Builder(context)
+            .data(file)
+            .placeholderMemoryCacheKey(file?.let(MomentPreviewKeyer::keyFor))
+            .build()
+    }
+
     // Swiping away resets the zoom.
     LaunchedEffect(isCurrentPage) { if (!isCurrentPage && scale != 1f) set(1f, Offset.Zero) }
 
@@ -130,7 +142,7 @@ fun ZoomableImage(
             },
     ) {
         AsyncImage(
-            model = file,
+            model = request,
             contentDescription = "Photo",
             contentScale = ContentScale.Fit,
             modifier = Modifier

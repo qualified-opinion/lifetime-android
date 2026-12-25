@@ -42,6 +42,7 @@ class MomentRepository(
     private val writePhotoLocation: (File, Location) -> Unit = { file, location ->
         ExifInterface(file).apply { setGpsInfo(location); saveAttributes() }
     },
+    private val forgetPreview: (File) -> Unit = {},
 ) {
 
     val moments: Flow<List<Moment>> = dao.observeAll()
@@ -253,6 +254,7 @@ class MomentRepository(
             if (file.exists() && !file.delete()) {
                 Log.w(TAG, "Couldn't delete media file after removing row: $file")
             }
+            forgetPreview(file)
         } catch (failure: Exception) {
             Log.w(TAG, "Couldn't delete media file after removing row: ${moment.relativePath}", failure)
         }
