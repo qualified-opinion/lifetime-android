@@ -66,6 +66,8 @@ android {
 // Built-in Kotlin inherits JVM 17 from android.compileOptions.
 tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
     testLogging.exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+    testLogging.showStandardStreams = true
+    maxHeapSize = "2g"
 }
 
 ksp {
