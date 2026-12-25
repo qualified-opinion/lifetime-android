@@ -95,6 +95,8 @@ private val MonthHeaderHeight = 48.dp
 fun TimelineScreen(
     onOpenCamera: () -> Unit,
     onOpenMoment: (Long) -> Unit,
+    viewedMoment: Long? = null,
+    onViewedMomentFollowed: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val app = context.applicationContext as LifetimeApp
@@ -112,6 +114,8 @@ fun TimelineScreen(
     val headerPx = with(LocalDensity.current) { MonthHeaderHeight.toPx() }
     var showDatePicker by rememberSaveable { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
+
+    FollowViewedMoment(viewedMoment, state, listState, onViewedMomentFollowed)
 
     // The Files picker grants access to original documents. Photo-picker copies can
     // redact GPS even when ACCESS_MEDIA_LOCATION has already been granted.

@@ -5,6 +5,13 @@ import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -75,6 +82,13 @@ class MainActivity : FragmentActivity() {
     }
 }
 
+/** Short enough to feel immediate, long enough to see where you came from. */
+private const val SCREEN_FADE_MS = 180
+private const val SCREEN_SLIDE_MS = 240
+
+/** The moment last shown in the viewer, handed back to the screen that opened it. */
+private const val VIEWED_MOMENT = "viewedMoment"
+
 private object Routes {
     const val TIMELINE = "timeline"
     const val CAMERA = "camera"
@@ -85,24 +99,43 @@ private object Routes {
 @androidx.compose.runtime.Composable
 private fun LifetimeNavHost(cameraActive: Boolean) {
     val nav = rememberNavController()
-    NavHost(navController = nav, startDestination = Routes.TIMELINE) {
-        composable(Routes.TIMELINE) {
+    // Each screen closes only itself, so a second quick tap on Back can't close the timeline too.
+    NavHost(
+        navController = nav,
+        startDestination = Routes.TIMELINE,
+        enterTransition = { fadeIn(tween(SCREEN_FADE_MS)) },
+        exitTransition = { fadeOut(tween(SCREEN_FADE_MS)) },
+    ) {
+        composable(Routes.TIMELINE) { entry ->
+            val viewed by entry.savedStateHandle.getStateFlow<Long?>(VIEWED_MOMENT, null).collectAsStateWithLifecycle()
             TimelineScreen(
                 onOpenCamera = { nav.navigate(Routes.CAMERA) },
                 onOpenMoment = { nav.navigate(Routes.moment(it)) },
+                viewedMoment = viewed,
+                onViewedMomentFollowed = { entry.savedStateHandle[VIEWED_MOMENT] = null },
             )
         }
-        composable(Routes.CAMERA) {
+        composable(
+            Routes.CAMERA,
+            enterTransition = { slideInVertically(tween(SCREEN_SLIDE_MS)) { it / 6 } + fadeIn(tween(SCREEN_FADE_MS)) },
+            popExitTransition = { slideOutVertically(tween(SCREEN_SLIDE_MS)) { it / 6 } + fadeOut(tween(SCREEN_FADE_MS)) },
+        ) {
             CameraScreen(
                 cameraActive = cameraActive,
-                onClose = { nav.popBackStack() },
+                onClose = { nav.popBackStack(Routes.CAMERA, inclusive = true) },
                 onOpenMoment = { nav.navigate(Routes.moment(it)) },
             )
         }
-        composable(Routes.MOMENT, arguments = listOf(navArgument("id") { type = NavType.LongType })) { entry ->
+        composable(
+            Routes.MOMENT,
+            arguments = listOf(navArgument("id") { type = NavType.LongType }),
+            enterTransition = { scaleIn(tween(SCREEN_SLIDE_MS), initialScale = 0.94f) + fadeIn(tween(SCREEN_FADE_MS)) },
+            popExitTransition = { scaleOut(tween(SCREEN_FADE_MS), targetScale = 0.94f) + fadeOut(tween(SCREEN_FADE_MS)) },
+        ) { entry ->
             ViewerScreen(
                 momentId = entry.arguments?.getLong("id") ?: 0L,
-                onBack = { nav.popBackStack() },
+                onShown = { id -> nav.previousBackStackEntry?.savedStateHandle?.set(VIEWED_MOMENT, id) },
+                onBack = { nav.popBackStack(Routes.MOMENT, inclusive = true) },
             )
         }
     }

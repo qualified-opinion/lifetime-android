@@ -6,14 +6,21 @@ import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -26,13 +33,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.InsertDriveFile
 import androidx.compose.material.icons.outlined.LocationOn
@@ -53,16 +60,23 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -73,11 +87,21 @@ import app.lifetime.data.MomentSource
 import app.lifetime.ui.components.CaptionSheet
 import app.lifetime.ui.components.DarkSystemBars
 import app.lifetime.ui.components.Formatting
+import kotlinx.coroutines.launch
 import java.io.File
 
-/** Full-screen, swipeable viewer. Tap to hide/show the controls. */
+private val ActionsHeight = 68.dp
+
+/** The seek bar and buttons of the video player, which sit between the caption and the actions. */
+private val VideoControlsHeight = 88.dp
+
+/** How far down a photo has to be pulled, or how fast (dp per second), to close the viewer. */
+private val CloseDistance = 120.dp
+private val CloseSpeed = 900.dp
+
+/** Full-screen, swipeable viewer. Tap to hide/show the controls, pull down to close. */
 @Composable
-fun ViewerScreen(momentId: Long, onBack: () -> Unit) {
+fun ViewerScreen(momentId: Long, onBack: () -> Unit, onShown: (Long) -> Unit = {}) {
     val app = LocalContext.current.applicationContext as LifetimeApp
     val vm: ViewerViewModel = viewModel { ViewerViewModel(app.container.repository, app.container.appScope) }
     val moments by vm.moments.collectAsStateWithLifecycle()
@@ -97,6 +121,7 @@ fun ViewerScreen(momentId: Long, onBack: () -> Unit) {
                 onChromeVisibleChange = { chromeVisible = it },
                 vm = vm,
                 onBack = onBack,
+                onShown = onShown,
             )
         }
     }
@@ -111,6 +136,7 @@ private fun ViewerPager(
     onChromeVisibleChange: (Boolean) -> Unit,
     vm: ViewerViewModel,
     onBack: () -> Unit,
+    onShown: (Long) -> Unit,
 ) {
     val initialPage = remember { moments.indexOfFirst { it.id == startId }.coerceAtLeast(0) }
     val pagerState = rememberPagerState(initialPage = initialPage) { moments.size }
@@ -125,14 +151,43 @@ private fun ViewerPager(
         zoomed = false
         // A photo must not inherit a video's auto-hidden controls (or a deleted page's state).
         onChromeVisibleChange(true)
+        current?.let { onShown(it.id) }
     }
+
+    // Pulling a photo down moves it with the finger; let go far or fast enough and it closes.
+    val scope = rememberCoroutineScope()
+    val pulled = remember { Animatable(0f) }
+    val closeDistancePx = with(LocalDensity.current) { CloseDistance.toPx() }
+    val closeSpeedPx = with(LocalDensity.current) { CloseSpeed.toPx() }
+    val closing = { (pulled.value / (closeDistancePx * 2)).coerceIn(0f, 1f) }
 
     HorizontalPager(
         state = pagerState,
         key = { moments[it].id },
         userScrollEnabled = !zoomed,
         beyondViewportPageCount = 1,
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier
+            .fillMaxSize()
+            .draggable(
+                orientation = Orientation.Vertical,
+                enabled = !zoomed,
+                state = rememberDraggableState { delta ->
+                    scope.launch { pulled.snapTo((pulled.value + delta).coerceAtLeast(0f)) }
+                },
+                onDragStopped = { speed ->
+                    if (pulled.value > closeDistancePx || (pulled.value > 0f && speed > closeSpeedPx)) {
+                        onBack()
+                    } else {
+                        pulled.animateTo(0f)
+                    }
+                },
+            )
+            .graphicsLayer {
+                translationY = pulled.value
+                val scale = 1f - 0.15f * closing()
+                scaleX = scale
+                scaleY = scale
+            },
     ) { page ->
         val moment = moments[page]
         val file = vm.fileFor(moment)
@@ -147,12 +202,18 @@ private fun ViewerPager(
                 file = file,
                 isActive = page == pagerState.settledPage,
                 onControlsVisibleChange = { if (page == pagerState.currentPage) onChromeVisibleChange(it) },
+                controlsBottomSpace = ActionsHeight,
             )
         }
     }
 
     // Top bar over a soft gradient so it reads on bright photos.
-    AnimatedVisibility(visible = chromeVisible && current != null, enter = fadeIn(), exit = fadeOut()) {
+    AnimatedVisibility(
+        visible = chromeVisible && current != null,
+        enter = fadeIn(),
+        exit = fadeOut(),
+        modifier = Modifier.graphicsLayer { alpha = 1f - closing() },
+    ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
@@ -170,35 +231,34 @@ private fun ViewerPager(
                     Text(Formatting.time(m.capturedAt), color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.labelMedium)
                 }
             }
-            current?.let { m ->
-                IconButton(onClick = { vm.fileFor(m)?.let { shareMoment(context, m, it) } }) {
-                    Icon(Icons.Outlined.Share, contentDescription = "Share", tint = Color.White)
-                }
-            }
-            current?.let { m ->
-                IconButton(onClick = { editCaption = true }) {
-                    Icon(
-                        if (m.caption == null) Icons.Outlined.EditNote else Icons.Outlined.Edit,
-                        contentDescription = if (m.caption == null) "Add caption" else "Edit caption",
-                        tint = Color.White,
-                    )
-                }
-            }
-            IconButton(onClick = { showInfo = true }) {
-                Icon(Icons.Outlined.Info, contentDescription = "Info", tint = Color.White)
-            }
-            IconButton(onClick = { confirmDelete = true }) {
-                Icon(Icons.Outlined.DeleteOutline, contentDescription = "Delete", tint = Color.White)
-            }
         }
     }
 
-    // The caption sits at the bottom like a post's text, and hides with the controls.
-    val captioned = current?.takeIf { it.caption != null }
-    AnimatedVisibility(visible = chromeVisible && captioned != null, enter = fadeIn(), exit = fadeOut()) {
+    // The words sit at the bottom like a post's text, with everything you can do under them.
+    AnimatedVisibility(
+        visible = chromeVisible && current != null,
+        enter = fadeIn(),
+        exit = fadeOut(),
+        modifier = Modifier.graphicsLayer { alpha = 1f - closing() },
+    ) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
-            captioned?.let { m ->
-                key(m.id) { CaptionOverlay(m.caption.orEmpty(), aboveVideoControls = m.type == MediaType.VIDEO) }
+            current?.let { m ->
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.75f))))
+                        .navigationBarsPadding(),
+                ) {
+                    m.caption?.let { key(m.id) { CaptionOverlay(it) } }
+                    // The player's own controls show through here.
+                    if (m.type == MediaType.VIDEO) Spacer(Modifier.height(VideoControlsHeight))
+                    Row(Modifier.fillMaxWidth().height(ActionsHeight).padding(horizontal = 8.dp)) {
+                        ViewerAction(Icons.Outlined.Edit, "Caption") { editCaption = true }
+                        ViewerAction(Icons.Outlined.Share, "Share") { vm.fileFor(m)?.let { shareMoment(context, m, it) } }
+                        ViewerAction(Icons.Outlined.Info, "Details") { showInfo = true }
+                        ViewerAction(Icons.Outlined.DeleteOutline, "Delete") { confirmDelete = true }
+                    }
+                }
             }
         }
     }
@@ -248,24 +308,39 @@ private fun ViewerPager(
 }
 
 @Composable
-private fun CaptionOverlay(caption: String, aboveVideoControls: Boolean) {
+private fun CaptionOverlay(caption: String) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     Text(
         caption,
         color = Color.White,
-        style = MaterialTheme.typography.bodyLarge,
+        style = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Serif, lineHeight = 26.sp),
         maxLines = if (expanded) Int.MAX_VALUE else 3,
         overflow = TextOverflow.Ellipsis,
         modifier = Modifier
             .fillMaxWidth()
-            .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.7f))))
-            .navigationBarsPadding()
-            .padding(bottom = if (aboveVideoControls) 88.dp else 0.dp)
             .heightIn(max = 360.dp)
             .verticalScroll(rememberScrollState())
             .clickable { expanded = !expanded }
-            .padding(start = 20.dp, end = 20.dp, top = 32.dp, bottom = 20.dp),
+            .padding(start = 20.dp, end = 20.dp, top = 32.dp, bottom = 12.dp),
     )
+}
+
+/** An icon with its name under it, so nothing has to be guessed. */
+@Composable
+private fun RowScope.ViewerAction(icon: ImageVector, label: String, onClick: () -> Unit) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+        modifier = Modifier
+            .weight(1f)
+            .fillMaxHeight()
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(role = Role.Button, onClick = onClick),
+    ) {
+        Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
+        Spacer(Modifier.height(4.dp))
+        Text(label, color = Color.White, style = MaterialTheme.typography.labelMedium)
+    }
 }
 
 @Composable
