@@ -25,8 +25,9 @@ import java.time.LocalDate
 class TimelineViewModel internal constructor(
     private val repository: MomentRepository,
     scopeOverride: CoroutineScope?,
+    private val onBackedUp: (startedAt: Long) -> Unit = {},
 ) : ViewModel() {
-    constructor(repository: MomentRepository) : this(repository, null)
+    constructor(repository: MomentRepository, onBackedUp: (startedAt: Long) -> Unit = {}) : this(repository, null, onBackedUp)
 
     private val scope = scopeOverride ?: viewModelScope
 
@@ -34,6 +35,14 @@ class TimelineViewModel internal constructor(
         .map(::buildTimeline)
         .flowOn(Dispatchers.Default)
         .stateIn(scope, SharingStarted.WhileSubscribed(5_000), TimelineState())
+
+    /** When the first and the newest moment were added; null while there are none. */
+    data class Added(val first: Long, val newest: Long)
+
+    val added: StateFlow<Added?> = repository.moments
+        .map { moments -> if (moments.isEmpty()) null else Added(moments.minOf { it.addedAt }, moments.maxOf { it.addedAt }) }
+        .flowOn(Dispatchers.Default)
+        .stateIn(scope, SharingStarted.WhileSubscribed(5_000), null)
 
     /** A long import/export in progress. [progress] is 0..1, or null when unknown. */
     data class Busy(val label: String, val progress: Float? = null)
@@ -92,7 +101,9 @@ class TimelineViewModel internal constructor(
         if (!beginBusy(Busy("Exporting your timeline…"))) return alreadyDone()
         return scope.launch {
             try {
+                val startedAt = System.currentTimeMillis()
                 val exported = writeZip()
+                if (exported.exported > 0) onBackedUp(startedAt)
                 _messages.trySend(buildString {
                     append("Exported ${exported.exported} moments")
                     if (exported.missing > 0) append(" (${exported.missing} files were missing)")
