@@ -12,6 +12,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -20,6 +23,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
+import androidx.media3.ui.R as MediaR
 import java.io.File
 
 /**
@@ -33,6 +37,8 @@ fun VideoPlayer(
     isActive: Boolean,
     onControlsVisibleChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    /** Room kept free under the player's own controls, for buttons the caller draws there. */
+    controlsBottomSpace: Dp = 0.dp,
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -65,6 +71,7 @@ fun VideoPlayer(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
+    val bottomSpacePx = with(LocalDensity.current) { controlsBottomSpace.roundToPx() }
     AndroidView(
         factory = { ctx ->
             PlayerView(ctx).apply {
@@ -78,7 +85,10 @@ fun VideoPlayer(
                 )
             }
         },
-        update = { it.player = player },
+        update = {
+            it.player = player
+            it.findViewById<View>(MediaR.id.exo_controller)?.setPadding(0, 0, 0, bottomSpacePx)
+        },
         modifier = modifier.fillMaxSize().navigationBarsPadding(),
     )
 }
