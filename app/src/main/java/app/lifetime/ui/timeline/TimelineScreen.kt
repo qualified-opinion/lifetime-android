@@ -115,8 +115,6 @@ fun TimelineScreen(
     var showDatePicker by rememberSaveable { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
 
-    FollowViewedMoment(viewedMoment, state, listState, onViewedMomentFollowed)
-
     // The Files picker grants access to original documents. Photo-picker copies can
     // redact GPS even when ACCESS_MEDIA_LOCATION has already been granted.
     val pickMedia = rememberLauncherForActivityResult(
@@ -141,6 +139,8 @@ fun TimelineScreen(
         }
     }
     val idle = busy == null
+
+    FollowViewedMoment(viewedMoment, state, listState, onViewedMomentFollowed)
 
     // Turning the lock on asks for the phone's unlock first, so it is known to work.
     val toggleAppLock = toggle@{
