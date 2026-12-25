@@ -49,8 +49,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import app.lifetime.ui.components.BusyBar
 import app.lifetime.ui.components.Formatting
+import app.lifetime.ui.timeline.BusyBar
 
 /** Backup and privacy in one place, each choice with a line saying what it does. */
 @OptIn(ExperimentalMaterial3Api::class)

@@ -6,6 +6,7 @@ import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.scrollBy
@@ -69,7 +70,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.lifetime.LifetimeApp
 import app.lifetime.data.Moment
-import app.lifetime.ui.components.BusyBar
 import app.lifetime.ui.components.Formatting
 import app.lifetime.ui.components.MomentThumbnail
 import app.lifetime.ui.lock.DeviceUnlock
@@ -237,7 +237,7 @@ fun TimelineScreen(
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             BusyBar(busy?.label, busy?.progress)
-            if (backupDue && busy == null) {
+            AnimatedVisibility(visible = backupDue && busy == null) {
                 BackupReminderCard(
                     lastBackupAt = lastBackupAt,
                     onBackUp = backUp,
