@@ -1,6 +1,8 @@
 package app.lifetime
 
 import android.app.Application
+import app.lifetime.ui.components.MomentPreviewFetcher
+import app.lifetime.ui.components.MomentPreviewKeyer
 import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
@@ -18,13 +20,20 @@ class LifetimeApp : Application(), SingletonImageLoader.Factory {
     override fun onCreate() {
         super.onCreate()
         container = AppContainer(this)
-        container.appScope.launch(Dispatchers.IO) { container.repository.cleanUpIncoming() }
+        container.appScope.launch(Dispatchers.IO) {
+            container.repository.cleanUpIncoming()
+            container.previews.sweep()
+        }
     }
 
     /** One shared Coil loader that can also pull preview frames out of video files. */
     override fun newImageLoader(context: PlatformContext): ImageLoader =
         ImageLoader.Builder(context)
-            .components { add(VideoFrameDecoder.Factory()) }
+            .components {
+                add(MomentPreviewKeyer)
+                add(MomentPreviewFetcher.Factory(container.previews))
+                add(VideoFrameDecoder.Factory())
+            }
             .crossfade(true)
             .build()
 }
