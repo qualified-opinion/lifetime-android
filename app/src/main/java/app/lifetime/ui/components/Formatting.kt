@@ -11,8 +11,8 @@ import java.util.Locale
 object Formatting {
     private val zone: ZoneId get() = ZoneId.systemDefault()
 
-    private val dayFormat = DateTimeFormatter.ofPattern("EEEE, d MMMM", Locale.getDefault())
     private val dayWithYearFormat = DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy", Locale.getDefault())
+    private val weekdayFormat = DateTimeFormatter.ofPattern("EEEE", Locale.getDefault())
     private val monthFormat = DateTimeFormatter.ofPattern("MMMM yyyy", Locale.getDefault())
     private val timeFormat = DateTimeFormatter.ofPattern("HH:mm", Locale.getDefault())
     private val shortDateFormat = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.getDefault())
@@ -21,10 +21,16 @@ object Formatting {
 
     fun localDate(epochMillis: Long): LocalDate = zoned(epochMillis).toLocalDate()
 
-    fun dayLabel(date: LocalDate, today: LocalDate = LocalDate.now(zone)): String = when (date) {
-        today -> "Today"
-        today.minusDays(1) -> "Yesterday"
-        else -> if (date.year == today.year) dayFormat.format(date) else dayWithYearFormat.format(date)
+    /** A day heading in two parts, for use beside its day number: "Today" / "Friday", or just "Monday". */
+    data class DayParts(val title: String, val detail: String?)
+
+    fun dayParts(date: LocalDate, today: LocalDate = LocalDate.now(zone)): DayParts {
+        val weekday = weekdayFormat.format(date)
+        return when (date) {
+            today -> DayParts("Today", weekday)
+            today.minusDays(1) -> DayParts("Yesterday", weekday)
+            else -> DayParts(weekday, null)
+        }
     }
 
     fun monthLabel(date: LocalDate): String = monthFormat.format(date)
