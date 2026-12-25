@@ -10,6 +10,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.fragment.app.FragmentActivity
@@ -46,10 +49,14 @@ class MainActivity : FragmentActivity() {
             LifetimeTheme {
                 val locked by container.appLock.locked.collectAsStateWithLifecycle()
                 Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+                    // Not opened before the first unlock: a sheet that was open when the app was
+                    // closed would come back above the lock. Its saved state waits until then.
+                    var opened by remember { mutableStateOf(!locked) }
+                    if (!locked) opened = true
                     // Kept composed while locked so unlocking returns to the same screen.
                     // Camera unbinds while locked so preview/LED are not live under the lock UI.
                     Box(Modifier.fillMaxSize().then(if (locked) Modifier.clearAndSetSemantics {} else Modifier)) {
-                        LifetimeNavHost(cameraActive = !locked)
+                        if (opened) LifetimeNavHost(cameraActive = !locked)
                     }
                     if (locked) LockScreen(container.appLock)
                 }
