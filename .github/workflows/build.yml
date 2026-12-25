@@ -26,4 +26,4 @@ jobs:
           cache-provider: basic
 
       - name: Draw pictures of the screens
-        run: ./gradlew --no-daemon testDebugUnitTest --tests '*PicturesTest*'
+        run: ./gradlew --no-daemon testDebugUnitTest --tests '*PicturesTest*' --tests '*Timeline*'
