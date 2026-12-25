@@ -16,7 +16,9 @@ import java.io.File
 data class MomentPreview(val file: File, val mimeType: String)
 
 object MomentPreviewKeyer : Keyer<MomentPreview> {
-    override fun key(data: MomentPreview, options: Options) = "preview:${data.file.path}"
+    override fun key(data: MomentPreview, options: Options) = keyFor(data.file)
+
+    fun keyFor(original: File) = "preview:${original.path}"
 }
 
 /** Reads the preview from [store], or the original when there is none. */
