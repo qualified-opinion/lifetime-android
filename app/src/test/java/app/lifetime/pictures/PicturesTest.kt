@@ -9,6 +9,11 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.swipe
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.performScrollToIndex
 import app.lifetime.LifetimeApp
@@ -48,6 +53,7 @@ class PicturesTest {
         override fun before() {
             val app = RuntimeEnvironment.getApplication() as LifetimeApp
             app.container.preferences.setPrivacyScreen(false)
+            app.container.preferences.snoozeBackupReminder(Long.MAX_VALUE)
             // Hardware bitmaps can't be drawn onto the picture's canvas.
             SingletonImageLoader.setUnsafe(app.newImageLoader(app).newBuilder().allowHardware(false).imageDecoderEnabled(false).crossfade(false).build())
             seedMoments(app)
@@ -75,9 +81,16 @@ class PicturesTest {
 
     private fun menu(mode: String) {
         settle()
-        compose.onNodeWithContentDescription("More").performClick()
+        preferences().snoozeBackupReminder(0)
+        settle()
+        picture("$mode-7-reminder")
+        compose.onNodeWithText("Later").performClick()
+        compose.onNodeWithContentDescription("Settings").performClick()
         settle()
         picture("$mode-4-menu")
+        compose.onNodeWithContentDescription("Back").performClick()
+        settle()
+        compose.onNodeWithContentDescription("Capture").assertExists()
     }
 
     private fun viewer(mode: String) {
@@ -85,10 +98,20 @@ class PicturesTest {
         compose.onAllNodesWithContentDescription("Photo")[0].performClick()
         settle()
         if (mode == "dark") picture("5-viewer")
-        compose.onNodeWithContentDescription("Edit caption").performClick()
+        compose.onNodeWithText("Caption").performClick()
         settle()
         picture("$mode-6-caption")
+        compose.onNodeWithText("Cancel").performClick()
+        settle()
+        compose.onNodeWithContentDescription("Delete").assertDoesNotExist()
+        compose.onNodeWithText("Delete").assertExists()
+        compose.onRoot().performTouchInput { swipe(center, center + Offset(0f, 700f), 250) }
+        settle()
+        compose.onNodeWithText("Delete").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Capture").assertExists()
     }
+
+    private fun preferences() = (RuntimeEnvironment.getApplication() as LifetimeApp).container.preferences
 
     private fun settle() {
         repeat(25) {
