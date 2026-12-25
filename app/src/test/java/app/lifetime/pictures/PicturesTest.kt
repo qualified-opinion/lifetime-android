@@ -21,6 +21,7 @@ import coil3.SingletonImageLoader
 import coil3.annotation.DelicateCoilApi
 import coil3.imageDecoderEnabled
 import coil3.request.allowHardware
+import coil3.request.crossfade
 import kotlinx.coroutines.runBlocking
 import org.junit.Rule
 import org.junit.Test
@@ -48,7 +49,7 @@ class PicturesTest {
             val app = RuntimeEnvironment.getApplication() as LifetimeApp
             app.container.preferences.setPrivacyScreen(false)
             // Hardware bitmaps can't be drawn onto the picture's canvas.
-            SingletonImageLoader.setUnsafe(app.newImageLoader(app).newBuilder().allowHardware(false).imageDecoderEnabled(false).build())
+            SingletonImageLoader.setUnsafe(app.newImageLoader(app).newBuilder().allowHardware(false).imageDecoderEnabled(false).crossfade(false).build())
             seedMoments(app)
         }
     }
