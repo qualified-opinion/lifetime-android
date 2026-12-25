@@ -86,6 +86,8 @@ import java.time.ZoneOffset
 fun TimelineScreen(
     onOpenCamera: () -> Unit,
     onOpenMoment: (Long) -> Unit,
+    viewedMoment: Long? = null,
+    onViewedMomentFollowed: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val app = context.applicationContext as LifetimeApp
@@ -127,6 +129,8 @@ fun TimelineScreen(
         }
     }
     val idle = busy == null
+
+    FollowViewedMoment(viewedMoment, state, listState, onViewedMomentFollowed)
 
     // Turning the lock on asks for the phone's unlock first, so it is known to work.
     val toggleAppLock = toggle@{

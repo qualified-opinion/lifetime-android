@@ -29,6 +29,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import app.lifetime.data.Captions
@@ -37,6 +38,9 @@ import kotlinx.coroutines.launch
 /**
  * Write or edit the words that go with a moment. [onSave] returns whether the caption was
  * stored; the sheet only closes when it was, so a failed save keeps the draft.
+ *
+ * Swiping the sheet away, tapping beside it or going back keeps what was written. Only
+ * Cancel throws it away.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -50,9 +54,22 @@ fun CaptionSheet(
     val scope = rememberCoroutineScope()
     val focus = remember { FocusRequester() }
 
+    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    fun save() {
+        if (saving) return
+        saving = true
+        scope.launch {
+            val saved = onSave(text)
+            saving = false
+            // After a failed save the sheet comes back with the words still in it.
+            if (saved) onDismiss() else sheet.show()
+        }
+    }
+
     ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        onDismissRequest = { if (keepOnDismiss(initial, text)) save() else onDismiss() },
+        sheetState = sheet,
     ) {
         Column(Modifier.fillMaxWidth().imePadding().padding(start = 20.dp, end = 20.dp, bottom = 16.dp)) {
             Text(if (initial == null) "Add a caption" else "Edit caption", style = MaterialTheme.typography.titleLarge)
@@ -60,7 +77,8 @@ fun CaptionSheet(
             OutlinedTextField(
                 value = text,
                 onValueChange = { text = it.take(Captions.MAX_LENGTH) },
-                placeholder = { Text("What happened?") },
+                textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Serif),
+                placeholder = { Text("What happened?", fontFamily = FontFamily.Serif) },
                 minLines = 3,
                 maxLines = 8,
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
@@ -72,20 +90,17 @@ fun CaptionSheet(
             Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
                 TextButton(onClick = onDismiss) { Text("Cancel") }
                 Spacer(Modifier.width(8.dp))
-                Button(
-                    enabled = !saving,
-                    onClick = {
-                        saving = true
-                        scope.launch {
-                            val saved = onSave(text)
-                            saving = false
-                            if (saved) onDismiss()
-                        }
-                    },
-                ) { Text("Save") }
+                Button(enabled = !saving, onClick = ::save) { Text("Save") }
             }
         }
         // Open with the keyboard up, like a new post. Not worth crashing over if focus isn't ready.
         LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     }
 }
+
+/**
+ * Whether closing the sheet without a button should store [text]: only when there are new
+ * words. An emptied box never removes a caption that way; that takes Save.
+ */
+internal fun keepOnDismiss(initial: String?, text: String): Boolean =
+    text.isNotBlank() && text.trim() != initial.orEmpty().trim()
