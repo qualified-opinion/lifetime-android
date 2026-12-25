@@ -311,7 +311,8 @@ class CaptureExportTest {
         try {
             f.savedCapture()
             val target = File(tmp.root, "export.zip").apply { writeText("") }
-            val vm = TimelineViewModel(f.repository, f.scope)
+            var backedUp = false
+            val vm = TimelineViewModel(f.repository, f.scope) { backedUp = true }
             var closed = false
             var deletionCalls = 0
             var bytesWritten = 0
@@ -343,6 +344,7 @@ class CaptureExportTest {
             assertTrue(closed)
             assertEquals(1, deletionCalls)
             assertEquals(cancel, job.isCancelled)
+            assertFalse("A failed backup must not count as one", backedUp)
             assertNull(vm.busy.value)
             assertTrue(message, message.startsWith("Export failed:"))
             if (refuseDeletion || throwOnDelete) {
@@ -448,9 +450,11 @@ class CaptureExportTest {
     @Test fun exportSuccessOmitsMissingSuffixWhenNoFilesAreMissing() = runBlocking {
         val f = Fixture()
         try {
-            val vm = TimelineViewModel(f.repository, f.scope)
+            var backups = 0
+            val vm = TimelineViewModel(f.repository, f.scope) { backups++ }
             withTimeout(5_000) { vm.export { MomentRepository.ExportResult(41, 0) }.join() }
             assertEquals("Exported 41 moments", withTimeout(5_000) { vm.messages.first() })
+            assertEquals(1, backups)
             assertNull(vm.busy.value)
         } finally { f.scope.cancel() }
     }

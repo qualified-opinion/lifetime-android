@@ -2,10 +2,10 @@
 
 This file is the single place to learn what is done, what is next, and how work on Lifetime is run. Any agent or person can take over from here, including the owner working alone with Claude Code. Keep it current: every batch PR updates the status table below.
 
-**Last updated:** 2026-10-22. AGP 9 / built-in Kotlin migration merged in PR #27 (`4adb3b7`), completing the planned engineering work. Signed release v0.3.0 published from `4adb3b7` on 2026-10-22. Phone acceptance remains pending.
+**Last updated:** 2026-12-25 (easier and calmer to use, five PRs). Earlier, 2026-10-22: AGP 9 / built-in Kotlin migration merged in PR #27 (`4adb3b7`), completing the planned engineering work. Signed release v0.3.0 published from `4adb3b7` on 2026-10-22. Phone acceptance remains pending.
 
 ## What Lifetime is
-A private, offline-first Android app that puts photos and videos in one calm timeline (year, month, day). You capture with CameraX or import original photos/videos with the system Files picker. Everything stays in app-private storage. There is no `INTERNET` permission, no accounts, no analytics and no cloud, and none of that changes. Package `app.lifetime`, `minSdk 26`, `targetSdk 35`, Kotlin, Compose (Material 3), Room (database version 2), Media3, Coil. Conventions are in `AGENTS.md`. Read it first.
+A private, offline-first Android app that puts photos and videos in one calm timeline (year, month, day). You capture with CameraX or import original photos/videos with the system Files picker. Everything stays in app-private storage. There is no `INTERNET` permission, no accounts, no analytics and no cloud, and none of that changes. Package `app.lifetime`, `minSdk 26`, `targetSdk 35`, Kotlin, Compose (Material 3), Room (database version 3), Media3, Coil. Conventions are in `AGENTS.md`. Read it first.
 
 ## Where the work stands
 
@@ -30,6 +30,11 @@ A private, offline-first Android app that puts photos and videos in one calm tim
 | 6 maintenance. Image and video thumbnails | `chore/coil-3.2.0` | Coil compose/video 3.2.0 with the existing SDK/toolchain | Merged in PR #25 (`569537a`). Tests, debug APK, schema, lint and R8 passed on `23a3221` (run 39557278823). Photo orientation, zoom and video thumbnail phone checks pending. Pack: `handoffs/batch6-coil-update.md`. |
 | 6 maintenance. Camera capture libraries | `chore/camerax-1.5.3` | CameraX core/camera2/lifecycle/video/view 1.5.3 with the existing SDK/toolchain | Merged in PR #26 (`9e65f05`). Tests, debug APK, schema, lint and R8 passed on `07dcd0c` (run 39558827196). Photo/video capture, camera switching and interruption phone checks pending. Pack: `handoffs/batch6-camerax-update.md`. |
 | 6 maintenance. Build toolchain migration | `chore/agp9-built-in-kotlin` | AGP 9.4.1, Gradle 9.8.2, built-in Kotlin/Compose compiler 2.4.21 and KSP 2.3.12 | Merged in PR #27 (`4adb3b7`); CI green. Declared app libraries and SDK levels stayed fixed. #22 closed as superseded. Shipped in v0.3.0. Phone acceptance pending. Pack: `handoffs/batch6-toolchain-migration.md`. |
+| 7. Calmer look: timeline | `feat/timeline-journal-look` | Journal-like days, photos in their own shape, captions in serif, one warm palette in light and dark | Open PR, 2026-12-25. Not tried on a phone. |
+| 7. Smoother: previews | `feat/quick-previews` | Small on-disk previews for photos and videos, so scrolling and opening don't decode originals | Open PR, 2026-12-25. Not tried on a phone. |
+| 7. Smoother: photo screen | `feat/viewer-and-captions` | Labelled actions at the bottom, pull down to close, the timeline follows the viewer, captions kept on swipe-away, quick screen changes | Open PR, 2026-12-25. Not tried on a phone. |
+| 7. App lock covers everything | `fix/lock-covers-everything` | The lock opens above sheets and questions; screens open only after the first unlock | Open PR, 2026-12-25. Not tried on a phone. |
+| 7. Settings and backup reminder | `feat/settings-and-backup` | Settings screen in place of the menu, import in the top bar, last backup date and a snoozable reminder | Open PR, 2026-12-25. Not tried on a phone. |
 
 ## Captions (merged, PR #9)
 Jan wants Lifetime to replace social media, so a moment should carry its own words, like a post. Full plan in `handoffs/captions.md`. In short:
@@ -88,13 +93,13 @@ Follow-up build (`86f31e3`) retested by Jan on 2026-10-17: imported photo GPS an
 Still not individually documented: process death during the post-capture location wait, and partial-ZIP cleanup after failed/cancelled export. Jan's broad batch-1 pass is recorded above without claiming each fault scenario was reproduced.
 
 ## Facts a new owner needs
-- Media is stored in app-private storage (`files/media/YYYY/MM/...`), so uninstalling the app deletes it. **Export everything** (zip with `moments.json`, which includes captions) is the backup, and **Restore from export** reads it back in (adds only, skips moments only when time, type, size and SHA-256 media content match; works between the debug and signed apps).
+- Media is stored in app-private storage (`files/media/YYYY/MM/...`), so uninstalling the app deletes it. **Settings > Back up everything** (zip with `moments.json`, which includes captions) is the backup, and **Restore from a backup** reads it back in (adds only, skips moments only when time, type, size and SHA-256 media content match; works between the debug and signed apps).
 - Order of operations on capture: commit the file and insert the row first, fetch location afterwards and update the row.
 - Date for an imported item comes from, in order: embedded EXIF or video date, provider date taken, date parsed from the file name, provider last modified, then now. Items that fell back to now are counted in the import message.
 - A location of exactly 0,0 is rejected everywhere it is parsed.
-- Room entity changes need a version bump, a non-destructive migration and a `MigrationTest` case. Room is at version 2 since the captions batch (first migration: adds `caption`). Export a backup before installing a build that changes the database. The schema in `app/schemas` must be committed (CI checks it).
+- Room entity changes need a version bump, a non-destructive migration and a `MigrationTest` case. Room is at version 3 (version 2 added `caption`). Export a backup before installing a build that changes the database. The schema in `app/schemas` must be committed (CI checks it).
 - Permissions today: camera, microphone, coarse and fine location (optional, off by default), `ACCESS_MEDIA_LOCATION` (requested at runtime on first import), and `USE_BIOMETRIC` from the biometric library (install-time, for the app lock). Do not add `INTERNET` or storage permissions.
-- Restore: timeline menu > Restore from export (.zip) reads an export back in. It only adds moments, skips ones already there (same time, type, size and SHA-256 media content), and works across the debug and signed apps.
-- Privacy: screenshots are blocked by default (timeline menu > Block screenshots). The app lock is off by default and uses the phone's own unlock; there is no separate app PIN to forget.
+- Restore: Settings > Restore from a backup reads an export back in. It only adds moments, skips ones already there (same time, type, size and SHA-256 media content), and works across the debug and signed apps.
+- Privacy: screenshots are blocked by default (Settings > Block screenshots). The app lock is off by default and uses the phone's own unlock; there is no separate app PIN to forget.
 - Every push builds a debug APK and publishes it as a prerelease named after the branch (not for Dependabot). The owner installs from the Releases page. CI also runs lint and a minified release build.
 - Signed releases: the owner runs **Signed release** from the Actions tab on `main` with a version such as `0.2.0`. It tests, builds, signs with the keystore in the `RELEASE_KEYSTORE_BASE64`, `STORE_PASSWORD`, `KEY_ALIAS` and `KEY_PASSWORD` repository secrets, and publishes release `v<version>`. Losing that keystore means the app can no longer be updated in place, so keep a backup. The signed app (`app.lifetime`) is separate from the debug app (`app.lifetime.debug`) and does not see its moments.

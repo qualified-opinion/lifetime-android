@@ -1,6 +1,7 @@
 package app.lifetime.data
 
 import android.app.Application
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -29,5 +30,15 @@ class AppPreferencesTest {
         val reopened = AppPreferences(context)
         assertFalse(reopened.privacyScreen.value)
         assertTrue(reopened.appLock.value)
+    }
+
+    @Test fun lastBackupAndSnoozeSurviveARestart() {
+        AppPreferences(context).apply {
+            setLastBackupAt(123)
+            snoozeBackupReminder(until = 456)
+        }
+        val reopened = AppPreferences(context)
+        assertEquals(123L, reopened.lastBackupAt.value)
+        assertEquals(456L, reopened.backupReminderSnoozedUntil.value)
     }
 }
