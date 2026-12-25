@@ -12,7 +12,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
-// A warm, quiet palette: sand and sage on near-black, or on paper in light mode.
+// A warm, quiet palette: sand and sage on dark, warm brown, or on paper in light mode.
 private val Sand = Color(0xFFE8C9A0)
 private val SandDeep = Color(0xFF8A6A43)
 private val Sage = Color(0xFFA8C3B0)
@@ -25,16 +25,16 @@ private val DarkColors = darkColorScheme(
     onPrimaryContainer = Sand,
     secondary = Sage,
     onSecondary = Color(0xFF16261B),
-    background = Color(0xFF101114),
+    background = Color(0xFF151310),
     onBackground = Color(0xFFECE7E1),
-    surface = Color(0xFF101114),
+    surface = Color(0xFF151310),
     onSurface = Color(0xFFECE7E1),
-    surfaceVariant = Color(0xFF22252B),
-    onSurfaceVariant = Color(0xFFA9A49D),
-    surfaceContainer = Color(0xFF1A1C21),
-    surfaceContainerHigh = Color(0xFF22252B),
-    surfaceContainerHighest = Color(0xFF2A2D33),
-    outlineVariant = Color(0xFF34373D),
+    surfaceVariant = Color(0xFF29251F),
+    onSurfaceVariant = Color(0xFFB3AB9F),
+    surfaceContainer = Color(0xFF1F1C18),
+    surfaceContainerHigh = Color(0xFF29251F),
+    surfaceContainerHighest = Color(0xFF332E27),
+    outlineVariant = Color(0xFF3D372F),
     error = Color(0xFFF2B8B5),
 )
 
@@ -61,11 +61,14 @@ private val base = Typography()
 
 /** Serif for dates and headings gives the timeline a journal feel; sans for everything else. */
 private val LifetimeTypography = base.copy(
-    displaySmall = TextStyle(fontFamily = FontFamily.Serif, fontWeight = FontWeight.Normal, fontSize = 40.sp, lineHeight = 46.sp),
+    displaySmall = TextStyle(fontFamily = FontFamily.Serif, fontWeight = FontWeight.Normal, fontSize = 38.sp, lineHeight = 42.sp),
     headlineMedium = TextStyle(fontFamily = FontFamily.Serif, fontWeight = FontWeight.Normal, fontSize = 28.sp, lineHeight = 34.sp),
     titleLarge = TextStyle(fontFamily = FontFamily.Serif, fontWeight = FontWeight.Normal, fontSize = 22.sp, lineHeight = 28.sp),
     titleMedium = base.titleMedium.copy(fontWeight = FontWeight.Medium),
 )
+
+/** The owner's own words, wherever they are shown: the same serif as the dates, set to be read. */
+val JournalText = TextStyle(fontFamily = FontFamily.Serif, fontWeight = FontWeight.Normal, fontSize = 17.sp, lineHeight = 26.sp)
 
 @Composable
 fun LifetimeTheme(
